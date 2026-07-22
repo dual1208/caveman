@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // caveman — shared configuration resolver
 //
-// Resolution order for default mode:
+// Audience gate:
+//   When CAVEMAN_AGENT_ONLY=1, caveman stays off unless
+//   CAVEMAN_AUDIENCE=agent. CAVEMAN_AUDIENCE=human always forces off.
+//
+// Resolution order for default mode after the audience gate:
 //   1. CAVEMAN_DEFAULT_MODE environment variable
 //   2. Repo-local config (checked-in, per-project default):
 //      - <cwd>/.caveman/config.json
@@ -88,6 +92,15 @@ function readModeFromConfigFile(configPath) {
 }
 
 function getDefaultMode() {
+  // Audience boundary for orchestrated systems. A human recipient always gets
+  // normal prose. In agent-only installations, an absent/unknown audience is
+  // treated as human-facing and therefore safe-off.
+  const audience = String(process.env.CAVEMAN_AUDIENCE || '').toLowerCase();
+  const agentOnly = process.env.CAVEMAN_AGENT_ONLY === '1';
+  if (audience === 'human' || (agentOnly && audience !== 'agent')) {
+    return 'off';
+  }
+
   // 1. Environment variable (highest priority)
   const envMode = process.env.CAVEMAN_DEFAULT_MODE;
   if (envMode && VALID_MODES.includes(envMode.toLowerCase())) {

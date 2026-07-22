@@ -43,7 +43,7 @@ class HookScriptTests(unittest.TestCase):
 
             settings = json.loads((home / ".claude" / "settings.json").read_text())
             self.assertIn("statusLine", settings)
-            self.assertIn(str(statusline), settings["statusLine"]["command"])
+            self.assertIn(statusline.as_posix(), settings["statusLine"]["command"].replace("\\", "/"))
 
     def test_install_reconfigures_missing_statusline(self):
         with tempfile.TemporaryDirectory(prefix="caveman-hooks-statusline-") as tmp:
@@ -87,7 +87,10 @@ class HookScriptTests(unittest.TestCase):
 
             updated = json.loads((claude_dir / "settings.json").read_text())
             self.assertIn("statusLine", updated)
-            self.assertIn(str(hooks_dir / "caveman-statusline.sh"), updated["statusLine"]["command"])
+            self.assertIn(
+                (hooks_dir / "caveman-statusline.sh").as_posix(),
+                updated["statusLine"]["command"].replace("\\", "/"),
+            )
 
     def test_uninstall_preserves_custom_statusline(self):
         with tempfile.TemporaryDirectory(prefix="caveman-hooks-uninstall-") as tmp:
@@ -159,6 +162,54 @@ class HookScriptTests(unittest.TestCase):
 
             self.assertNotIn("STATUSLINE SETUP NEEDED", result.stdout)
             self.assertEqual((claude_dir / ".caveman-active").read_text(), "full")
+
+    def test_agent_only_install_is_off_without_agent_audience(self):
+        with tempfile.TemporaryDirectory(prefix="caveman-hooks-audience-off-") as tmp:
+            home = Path(tmp)
+            claude_dir = home / ".claude"
+            claude_dir.mkdir(parents=True)
+
+            result = self.run_cmd(
+                ["node", "src/hooks/caveman-activate.js"],
+                home,
+                extra_env={"CAVEMAN_AGENT_ONLY": "1"},
+            )
+
+            self.assertEqual(result.stdout, "OK")
+            self.assertFalse((claude_dir / ".caveman-active").exists())
+
+    def test_agent_only_install_activates_for_agent_audience(self):
+        with tempfile.TemporaryDirectory(prefix="caveman-hooks-audience-agent-") as tmp:
+            home = Path(tmp)
+            claude_dir = home / ".claude"
+            claude_dir.mkdir(parents=True)
+
+            result = self.run_cmd(
+                ["node", "src/hooks/caveman-activate.js"],
+                home,
+                extra_env={
+                    "CAVEMAN_AGENT_ONLY": "1",
+                    "CAVEMAN_AUDIENCE": "agent",
+                },
+            )
+
+            self.assertIn("CAVEMAN MODE ACTIVE", result.stdout)
+            self.assertEqual((claude_dir / ".caveman-active").read_text(), "full")
+
+    def test_human_audience_forces_off_even_without_agent_only(self):
+        with tempfile.TemporaryDirectory(prefix="caveman-hooks-audience-human-") as tmp:
+            home = Path(tmp)
+            claude_dir = home / ".claude"
+            claude_dir.mkdir(parents=True)
+
+            result = self.run_cmd(
+                ["node", "src/hooks/caveman-activate.js"],
+                home,
+                extra_env={"CAVEMAN_AUDIENCE": "human"},
+            )
+
+            self.assertEqual(result.stdout, "OK")
+            self.assertFalse((claude_dir / ".caveman-active").exists())
 
     # Regression for #587/#589 — hook at <root>/src/hooks/ must resolve SKILL.md
     # at <root>/skills/caveman/, not the nonexistent <root>/src/skills/.

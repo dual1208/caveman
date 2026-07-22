@@ -28,9 +28,10 @@ test('dry-run --only claude prints plan and writes nothing', () => {
   // Only fires if `claude` is on PATH on the test runner. If not, this assertion
   // is a no-op (the installer just prints "nothing detected" and exits 0).
   if (/Claude Code detected/.test(r.stdout)) {
+    const normalizedStdout = r.stdout.replaceAll('\\', '/');
     assert.match(r.stdout, /would run: claude plugin marketplace add/);
     assert.match(r.stdout, /would run: claude plugin install caveman@caveman/);
-    assert.match(r.stdout, /would mkdir -p .*\/hooks/);
+    assert.match(normalizedStdout, /would mkdir -p .*\/hooks/);
     assert.match(r.stdout, /would install .*caveman-activate\.js/);
     assert.match(r.stdout, /would merge SessionStart \+ UserPromptSubmit \+ statusline/);
   }
